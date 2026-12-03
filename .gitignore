@@ -1,0 +1,10 @@
+build/
+*.vcd
+*.fst
+*.vvp
+# Vivado project (regenerate from scripts/build.tcl)
+vivado_proj/
+*.jou
+*.log
+.Xil/
+.DS_Store
