@@ -22,7 +22,7 @@ module tb_top;
     top #(
         .CLKS_PER_BIT(CLKS_PER_BIT), .I2C_DIV(I2C_DIV),
         .POLL_CYCLES(POLL_CYCLES), .START_DELAY(200), .RETRY_CYCLES(40_000),
-        .RST_CYCLES(100)
+        .RST_CYCLES(100), .TIMESTAMP(0)
     ) dut (
         .sysclk_p(sysclk_p), .sysclk_n(sysclk_n),
         .iic_sda(iic_sda), .iic_scl(iic_scl), .iic_mux_reset_b(iic_mux_reset_b),

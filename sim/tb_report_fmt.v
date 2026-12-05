@@ -23,7 +23,7 @@ module tb_report_fmt;
         .clk(clk), .rst(rst),
         .vendor(vendor), .vendor_valid(vendor_valid),
         .rx_power(rx_power), .los(los), .power_ok(power_ok),
-        .sample_valid(sample_valid), .err_pulse(err_pulse),
+        .sample_valid(sample_valid), .err_pulse(err_pulse), .us_cnt(32'd0),
         .tx_data(tx_data), .tx_start(tx_start), .tx_busy(tx_busy)
     );
 

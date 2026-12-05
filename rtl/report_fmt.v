@@ -1,6 +1,8 @@
 // report_fmt.v -- events -> ASCII lines over uart_tx. Spec: SPEC.md section 4.  Test: make sim_fmt
 `timescale 1ns/1ps
-module report_fmt (
+module report_fmt #(
+    parameter TIMESTAMP = 0                     // 1: "T=hhhhhhhh RX=hhhh LOS=b OK=b"
+)(
     input  wire         clk, rst,
     input  wire [127:0] vendor,
     input  wire         vendor_valid,
@@ -8,12 +10,13 @@ module report_fmt (
     input  wire         los, power_ok,
     input  wire         sample_valid,
     input  wire         err_pulse,
+    input  wire [31:0]  us_cnt,      // free-running us counter (latched on sample_valid)
     output reg  [7:0]   tx_data,     // to uart_tx.data
     output reg          tx_start,    // to uart_tx.start (1-cycle pulse)
     input  wire         tx_busy      // from uart_tx.busy
 );
 
-    localparam integer NB = 21;                 // longest line: "ID=" + 16 + CR LF
+    localparam integer NB = 31;                 // longest line: "T=" + 8 + " RX=" + 4 + " LOS=b OK=b" + CR LF
     localparam [7:0]   CR = 8'h0D, LF = 8'h0A;
 
     localparam [1:0] S_IDLE    = 2'd0,
@@ -43,20 +46,33 @@ module report_fmt (
                 // build the whole line from the inputs (latched here)
                 S_IDLE: begin
                     if (err_pulse) begin
-                        line  <= {"ERR", CR, LF, 128'd0};
+                        line  <= {"ERR", CR, LF, 208'd0};      // 5 chars + 26 pad
                         left  <= 5'd5;
                         state <= S_SEND;
                     end else if (vendor_valid) begin
-                        line  <= {"ID=", vendor, CR, LF};
+                        line  <= {"ID=", vendor, CR, LF, 80'd0}; // 21 chars + 10 pad
                         left  <= 5'd21;
                         state <= S_SEND;
                     end else if (sample_valid) begin
-                        line  <= {"RX=", hex(rx_power[15:12]), hex(rx_power[11:8]),
-                                         hex(rx_power[7:4]),   hex(rx_power[3:0]),
-                                  " LOS=", (los      ? "1" : "0"),
-                                  " OK=",  (power_ok ? "1" : "0"),
-                                  CR, LF, 8'h00};
-                        left  <= 5'd20;
+                        if (TIMESTAMP != 0) begin
+                            line <= {"T=", hex(us_cnt[31:28]), hex(us_cnt[27:24]),
+                                           hex(us_cnt[23:20]), hex(us_cnt[19:16]),
+                                           hex(us_cnt[15:12]), hex(us_cnt[11:8]),
+                                           hex(us_cnt[7:4]),   hex(us_cnt[3:0]),
+                                     " RX=", hex(rx_power[15:12]), hex(rx_power[11:8]),
+                                             hex(rx_power[7:4]),   hex(rx_power[3:0]),
+                                     " LOS=", (los      ? "1" : "0"),
+                                     " OK=",  (power_ok ? "1" : "0"),
+                                     CR, LF};                   // 31 chars
+                            left <= 5'd31;
+                        end else begin
+                            line <= {"RX=", hex(rx_power[15:12]), hex(rx_power[11:8]),
+                                            hex(rx_power[7:4]),   hex(rx_power[3:0]),
+                                     " LOS=", (los      ? "1" : "0"),
+                                     " OK=",  (power_ok ? "1" : "0"),
+                                     CR, LF, 88'd0};            // 20 chars + 11 pad
+                            left <= 5'd20;
+                        end
                         state <= S_SEND;
                     end
                 end

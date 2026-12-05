@@ -1,12 +1,15 @@
 // top.v -- KC705 board level. Spec: SPEC.md section 5.  Test: make sim_top
 `timescale 1ns/1ps
 module top #(
-    parameter integer CLKS_PER_BIT = 1736,
-    parameter integer I2C_DIV      = 500,
-    parameter integer POLL_CYCLES  = 20_000_000,
+    // --- DDM update-rate experiment build (Dec 2026) ---
+    // normal build: CLKS_PER_BIT = 1736 (115200), POLL_CYCLES = 20_000_000 (100 ms), TIMESTAMP = 0
+    parameter integer CLKS_PER_BIT = 217,          // 921600 baud  (200e6 / 921600)
+    parameter integer I2C_DIV      = 500,          // 100 kHz SCL
+    parameter integer POLL_CYCLES  = 100_000,      // 0.5 ms wait -> ~1.4 ms per sample
     parameter integer START_DELAY  = 2_000_000,
     parameter integer RETRY_CYCLES = 200_000_000,
-    parameter integer RST_CYCLES   = 200_000       // 1 ms power-on reset
+    parameter integer RST_CYCLES   = 200_000,      // 1 ms power-on reset
+    parameter integer TIMESTAMP    = 1             // 1 = prefix RX lines with T=<us, 8 hex>
 )(
     input  wire sysclk_p, sysclk_n,   // 200 MHz LVDS (AD12 / AD11)
     inout  wire iic_sda,              // L21
@@ -37,6 +40,23 @@ module top #(
             rst     <= 1'b1;
         end else
             rst <= 1'b0;
+    end
+
+    // ---------------- microsecond timestamp ----------------
+    // free-running, 200 clocks = 1 us, wraps every ~71.6 min; latched by
+    // report_fmt on sample_valid so it marks when the sample was read
+    reg [7:0]  us_div;
+    reg [31:0] us_cnt;
+    initial begin
+        us_div = 8'd0;
+        us_cnt = 32'd0;
+    end
+    always @(posedge clk) begin
+        if (us_div == 8'd199) begin
+            us_div <= 8'd0;
+            us_cnt <= us_cnt + 1'b1;
+        end else
+            us_div <= us_div + 1'b1;
     end
 
     // ---------------- interconnect ----------------
@@ -72,11 +92,11 @@ module top #(
         .sample_valid(sample_valid), .err_pulse(err_pulse)
     );
 
-    report_fmt u_fmt (
+    report_fmt #(.TIMESTAMP(TIMESTAMP)) u_fmt (
         .clk(clk), .rst(rst),
         .vendor(vendor), .vendor_valid(vendor_valid),
         .rx_power(rx_power), .los(los), .power_ok(power_ok),
-        .sample_valid(sample_valid), .err_pulse(err_pulse),
+        .sample_valid(sample_valid), .err_pulse(err_pulse), .us_cnt(us_cnt),
         .tx_data(tx_data), .tx_start(tx_start), .tx_busy(tx_busy)
     );
 
